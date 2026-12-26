@@ -40,6 +40,8 @@ import {
   shortMonth,
   shiftMonth,
   roomName,
+  roomLabel,
+  billRoomLabel,
   total,
   billPaid,
   balance,
@@ -430,7 +432,7 @@ function Invoice({ state, bill }) {
         {[
           ["Invoice", bill.number],
           ["Billing month", monthLabel(bill.month)],
-          ["Tenant / room", bill.tenant + " · " + roomName(bill.roomId)],
+          ["Tenant / room", bill.tenant + " · " + billRoomLabel(bill)],
           ["Due date", bill.due],
           ["Issued on", bill.issued],
           ["Status", <Status value={billStatus(state, bill)} />],
@@ -487,7 +489,7 @@ function Receipt({ state, payment }) {
           ["Invoice", b.number],
           ["Date", payment.date],
           ["Tenant", b.tenant],
-          ["Room", roomName(b.roomId)],
+          ["Room", billRoomLabel(b)],
           ["Method", payment.method],
           ["Reference", payment.reference || "—"],
         ].map(([label, value]) => (
@@ -779,7 +781,9 @@ function Dashboard({ state, month, setMonth, go, open, admin }) {
         {state.rooms.map((r) => (
           <button className="room-mini" key={r.id} onClick={() => go("rooms")}>
             <span className="room-name">
-              {roomName(r.id)}
+              <span className="room-label" title={roomLabel(state, r.id)}>
+                {roomLabel(state, r.id)}
+              </span>
               <i
                 className="dot"
                 style={{
@@ -813,7 +817,7 @@ function Dashboard({ state, month, setMonth, go, open, admin }) {
               key: p.id,
               cells: [
                 p.date,
-                roomName(b.roomId),
+                billRoomLabel(b),
                 b.tenant,
                 p.method,
                 <b>{money(p.amount)}</b>,
@@ -838,7 +842,12 @@ function Rooms({ state, open, admin }) {
     rows = state.rooms.filter(
       (r) =>
         (f.filter === "All" || r.status === f.filter) &&
-        f.match(roomName(r.id), occupied(state, r.id)?.name, r.type),
+        f.match(
+          roomLabel(state, r.id),
+          roomName(r.id),
+          occupied(state, r.id)?.name,
+          r.type,
+        ),
     );
   return (
     <>
@@ -874,8 +883,13 @@ function Rooms({ state, open, admin }) {
                 </span>
                 <Status value={r.status} />
               </div>
-              <h3>{roomName(r.id)}</h3>
-              <p>{r.type} room</p>
+              <h3 className="room-title">{roomLabel(state, r.id)}</h3>
+              <p>
+                {roomLabel(state, r.id) !== roomName(r.id)
+                  ? roomName(r.id) + " · "
+                  : ""}
+                {r.type} room
+              </p>
               <div className="info-row">
                 <span>Tenant</span>
                 <b>{t?.name || "—"}</b>
@@ -932,6 +946,7 @@ function Tenants({ state, open, admin }) {
           f.match(
             getTenant(state, r.tenantId)?.name,
             getTenant(state, r.tenantId)?.phone,
+            roomLabel(state, r.roomId),
             roomName(r.roomId),
           ),
       )
@@ -982,7 +997,7 @@ function Tenants({ state, open, admin }) {
               key: r.id,
               cells: [
                 <strong>{t.name}</strong>,
-                roomName(r.roomId),
+                roomLabel(state, r.roomId),
                 t.phone || "—",
                 r.start,
                 r.end || "—",
@@ -1023,7 +1038,11 @@ function Meter({ state, month, setMonth, open }) {
     data = state.readings.filter((r) => r.month === month),
     rows = state.rooms.filter(
       (r) =>
-        f.match(roomName(r.id), occupied(state, r.id)?.name) &&
+        f.match(
+          roomLabel(state, r.id),
+          roomName(r.id),
+          occupied(state, r.id)?.name,
+        ) &&
         (f.filter === "All" ||
           (data.some((x) => x.roomId === r.id) ? "Recorded" : "Missing") ===
             f.filter),
@@ -1107,7 +1126,7 @@ function Meter({ state, month, setMonth, open }) {
             return {
               key: r.id,
               cells: [
-                <b>{roomName(r.id)}</b>,
+                <b>{roomLabel(state, r.id)}</b>,
                 occupied(state, r.id)?.name || "—",
                 x?.previous ?? previousReading(state, r.id, month),
                 x?.current ?? "—",
@@ -1164,7 +1183,7 @@ function billsCSV(state, month) {
       ],
       ...bs.map((b) => [
         b.number,
-        roomName(b.roomId),
+        billRoomLabel(b),
         b.tenant,
         b.month,
         b.rent,
@@ -1187,7 +1206,13 @@ function Bills({ state, month, setMonth, open, admin }) {
     rows = all
       .filter(
         (b) =>
-          f.match(b.number, b.tenant, roomName(b.roomId)) &&
+          f.match(
+            b.number,
+            b.tenant,
+            billRoomLabel(b),
+            roomName(b.roomId),
+            roomLabel(state, b.roomId),
+          ) &&
           (f.filter === "All" || billStatus(state, b) === f.filter),
       )
       .sort((a, b) => a.roomId - b.roomId),
@@ -1278,7 +1303,7 @@ function Bills({ state, month, setMonth, open, admin }) {
                 <span className="sub">Due {b.due}</span>
               </>,
               <>
-                {roomName(b.roomId)}
+                {billRoomLabel(b)}
                 <span className="sub">{b.tenant}</span>
               </>,
               money(b.rent),
@@ -1322,7 +1347,9 @@ function Payments({ state, month, setMonth, open, admin }) {
           f.match(
             b.number,
             b.tenant,
+            billRoomLabel(b),
             roomName(b.roomId),
+            roomLabel(state, b.roomId),
             p.reference,
             p.method,
           ) &&
@@ -1348,7 +1375,7 @@ function Payments({ state, month, setMonth, open, admin }) {
           return [
             p.date,
             b.number,
-            roomName(b.roomId),
+            billRoomLabel(b),
             b.tenant,
             p.method,
             p.reference,
@@ -1429,7 +1456,7 @@ function Payments({ state, month, setMonth, open, admin }) {
                 p.date,
                 b.number,
                 <>
-                  {roomName(b.roomId)}
+                  {billRoomLabel(b)}
                   <span className="sub">{b.tenant}</span>
                 </>,
                 p.method,
@@ -1572,7 +1599,7 @@ function Reports({ state, month, setMonth, admin }) {
           rows={bs.map((b) => ({
             key: b.id,
             cells: [
-              roomName(b.roomId),
+              billRoomLabel(b),
               b.tenant,
               money(b.rent),
               money(b.electricity),
@@ -1892,6 +1919,15 @@ function RoomForm({ state, id, submit, close, busy }) {
       busy={busy}
       label="Save room"
     >
+      <Summary rows={[["Room code (fixed)", roomName(r.id)]]} />
+      <Field
+        name="name"
+        label="Room name"
+        value={roomLabel(state, r.id)}
+        maxLength={80}
+        required
+        help="Choose a unique display name. The room code, rental history and issued invoices stay unchanged."
+      />
       <Field
         name="type"
         label="Room type"
@@ -1955,7 +1991,7 @@ function AssignForm({ state, id, submit, close, busy }) {
         >
           {vacant.map((r) => (
             <option key={r.id} value={r.id}>
-              {roomName(r.id)} — {r.type}
+              {roomLabel(state, r.id)} — {r.type}
             </option>
           ))}
         </select>
@@ -2029,7 +2065,7 @@ function RentalForm({ state, id, submit, close, busy }) {
     >
       <Summary
         rows={[
-          ["Room", roomName(r.roomId)],
+          ["Room", roomLabel(state, r.roomId)],
           ["Move-in date", r.start],
         ]}
       />
@@ -2063,7 +2099,7 @@ function CheckoutForm({ state, id, submit, close, busy }) {
     >
       <Summary
         rows={[
-          ["Room", roomName(r.roomId)],
+          ["Room", roomLabel(state, r.roomId)],
           ["Tenant", tenant.name],
           ["Move-in date", r.start],
         ]}
@@ -2114,7 +2150,8 @@ function ReadingForm({ state, id, month, submit, close, busy, admin }) {
         >
           {state.rooms.map((r) => (
             <option key={r.id} value={r.id}>
-              {roomName(r.id)} — {occupied(state, r.id)?.name || r.status}
+              {roomLabel(state, r.id)} —{" "}
+              {occupied(state, r.id)?.name || r.status}
             </option>
           ))}
         </select>
@@ -2243,7 +2280,7 @@ function GenerateForm({ state, month, submit, close, busy }) {
         <div className="notice">
           {p.skipped.map((x) => (
             <div key={x.roomId}>
-              {roomName(x.roomId)} — {x.reason}
+              {roomLabel(state, x.roomId)} — {x.reason}
             </div>
           ))}
         </div>
@@ -2253,7 +2290,7 @@ function GenerateForm({ state, month, submit, close, busy }) {
         rows={p.available.map((b) => ({
           key: b.roomId,
           cells: [
-            roomName(b.roomId),
+            billRoomLabel(b),
             b.tenant,
             money(b.rent),
             money(b.electricity),
@@ -2320,7 +2357,7 @@ function PayForm({ state, id, submit, close, busy }) {
           rows={[
             ["Invoice", b.number],
             ["Tenant", b.tenant],
-            ["Room", roomName(b.roomId)],
+            ["Room", billRoomLabel(b)],
           ]}
           totalRow={["Balance due", money(balance(state, b))]}
         />
