@@ -182,8 +182,9 @@ a {
   gap: 10px;
   height: 68px;
   padding: 0 32px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid #e0d8d2;
   background: #fff;
+  box-shadow: 0 3px 10px rgba(42, 27, 28, 0.06);
   position: sticky;
   top: 0;
   z-index: 10;
