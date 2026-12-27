@@ -2532,7 +2532,7 @@ function Management({ user, onLogout }) {
     [busy, setBusy] = useState(false),
     [toast, setToast] = useState(null),
     [sidebar, setSidebar] = useState(false),
-    [collapsed, setCollapsed] = useState(() => {
+    [sidebarHidden, setSidebarHidden] = useState(() => {
       try {
         return localStorage.getItem("vanniyan.sidebar.collapsed") === "1";
       } catch {
@@ -2569,11 +2569,14 @@ function Management({ user, onLogout }) {
   }, []);
   useEffect(() => {
     try {
-      localStorage.setItem("vanniyan.sidebar.collapsed", collapsed ? "1" : "0");
+      localStorage.setItem(
+        "vanniyan.sidebar.collapsed",
+        sidebarHidden ? "1" : "0",
+      );
     } catch {
       /* storage may be unavailable */
     }
-  }, [collapsed]);
+  }, [sidebarHidden]);
   const closeSidebar = useCallback(() => {
     setSidebar(false);
     requestAnimationFrame(() => toggleRef.current?.focus());
@@ -2592,7 +2595,7 @@ function Management({ user, onLogout }) {
   }, [mobile, sidebar, closeSidebar]);
   function toggleSidebar() {
     if (mobile) setSidebar((s) => !s);
-    else setCollapsed((s) => !s);
+    else setSidebarHidden((s) => !s);
   }
   async function sharePdf(bill) {
     if (sharePending.current) return;
@@ -2878,7 +2881,7 @@ function Management({ user, onLogout }) {
   const initials = user.name.slice(0, 1).toUpperCase();
   return (
     <>
-      <div className={"shell" + (collapsed ? " sidebar-collapsed" : "")}>
+      <div className={"shell" + (sidebarHidden ? " sidebar-hidden" : "")}>
         {mobile && sidebar && (
           <button
             type="button"
@@ -2891,7 +2894,7 @@ function Management({ user, onLogout }) {
         <aside
           id="main-sidebar"
           className={"sidebar " + (sidebar ? "open" : "")}
-          inert={mobile && !sidebar ? true : undefined}
+          inert={(mobile ? !sidebar : sidebarHidden) ? true : undefined}
         >
           <div className="brand">
             <img ref={brandLogo} src="/logo.png" alt="Vanniyan emblem" />
@@ -2961,28 +2964,28 @@ function Management({ user, onLogout }) {
               className="icon-btn sidebar-toggle"
               type="button"
               aria-controls="main-sidebar"
-              aria-expanded={mobile ? sidebar : !collapsed}
+              aria-expanded={mobile ? sidebar : !sidebarHidden}
               aria-label={
                 mobile
                   ? sidebar
                     ? "Close navigation"
                     : "Open navigation"
-                  : collapsed
-                    ? "Expand sidebar"
-                    : "Collapse sidebar"
+                  : sidebarHidden
+                    ? "Show sidebar"
+                    : "Hide sidebar"
               }
               title={
                 mobile
                   ? "Toggle navigation"
-                  : collapsed
-                    ? "Expand sidebar"
-                    : "Collapse sidebar"
+                  : sidebarHidden
+                    ? "Show sidebar"
+                    : "Hide sidebar"
               }
               onClick={toggleSidebar}
             >
               {mobile ? (
                 <Menu />
-              ) : collapsed ? (
+              ) : sidebarHidden ? (
                 <PanelLeftOpen />
               ) : (
                 <PanelLeftClose />
