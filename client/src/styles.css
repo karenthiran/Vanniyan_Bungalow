@@ -1604,3 +1604,14 @@ a {
     transition: none;
   }
 }
+
+/* Hide the sidebar scrollbar while preserving wheel, touch and keyboard scrolling. */
+.sidebar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sidebar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
