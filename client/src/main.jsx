@@ -33,6 +33,7 @@ import {
   Share2,
   PanelLeftClose,
   PanelLeftOpen,
+  MenuIcon,
 } from "lucide-react";
 import {
   money,
@@ -2983,13 +2984,7 @@ function Management({ user, onLogout }) {
               }
               onClick={toggleSidebar}
             >
-              {mobile ? (
-                <Menu />
-              ) : sidebarHidden ? (
-                <PanelLeftOpen />
-              ) : (
-                <PanelLeftClose />
-              )}
+              {mobile ? <Menu /> : sidebarHidden ? <MenuIcon /> : <MenuIcon />}
             </button>
             <div className="breadcrumb">
               Management <span>/</span>{" "}
