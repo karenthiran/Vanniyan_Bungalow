@@ -30,6 +30,9 @@ import {
   ArrowLeft,
   ChevronRight,
   Database,
+  Share2,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import {
   money,
@@ -55,6 +58,7 @@ import {
   overlaps,
 } from "../../shared/domain.js";
 import { api, commandRoute, csv, download } from "./api.js";
+import { createInvoicePdf, shareOrDownloadPdf } from "./invoice-pdf.js";
 import "./styles.css";
 
 const NAV = [
@@ -451,7 +455,7 @@ function Invoice({ state, bill }) {
             key: "electricity",
             cells: [
               `Electricity: ${bill.previous} → ${bill.current} kWh (${bill.units} units × ${money(bill.rate)})`,
-              money(round(bill.units * bill.rate)),
+              money(round(bill.electricity - bill.fixed)),
             ],
           },
           {
@@ -1200,7 +1204,7 @@ function billsCSV(state, month) {
     "text/csv;charset=utf-8",
   );
 }
-function Bills({ state, month, setMonth, open, admin }) {
+function Bills({ state, month, setMonth, open, admin, sharePdf, sharing }) {
   const f = useFilter(),
     all = state.bills.filter((b) => b.month === month),
     rows = all
@@ -1311,13 +1315,22 @@ function Bills({ state, month, setMonth, open, admin }) {
               <b>{money(b.total)}</b>,
               money(balance(state, b)),
               <Status value={billStatus(state, b)} />,
-              <div className="actions">
+              <div className="actions bill-actions">
                 <Button
                   small
                   icon={ReceiptText}
                   onClick={() => open({ type: "invoice", id: b.id })}
                 >
                   View
+                </Button>
+                <Button
+                  small
+                  icon={Share2}
+                  disabled={sharing}
+                  title="Share or download invoice PDF"
+                  onClick={() => sharePdf(b)}
+                >
+                  Share PDF
                 </Button>
                 {balance(state, b) > 0 && (
                   <Button
@@ -2519,10 +2532,25 @@ function Management({ user, onLogout }) {
     [busy, setBusy] = useState(false),
     [toast, setToast] = useState(null),
     [sidebar, setSidebar] = useState(false),
+    [collapsed, setCollapsed] = useState(() => {
+      try {
+        return localStorage.getItem("vanniyan.sidebar.collapsed") === "1";
+      } catch {
+        return false;
+      }
+    }),
+    [mobile, setMobile] = useState(
+      () => window.matchMedia("(max-width: 850px)").matches,
+    ),
+    [sharing, setSharing] = useState(false),
     [print, setPrint] = useState(null),
     [adminVersion, setAdminVersion] = useState(0);
   const timer = useRef(null),
     pending = useRef(false),
+    sharePending = useRef(false),
+    brandLogo = useRef(null),
+    toggleRef = useRef(null),
+    drawerCloseRef = useRef(null),
     admin = user.role === "admin";
   const notify = (message, error = false) => {
     clearTimeout(timer.current);
@@ -2530,6 +2558,64 @@ function Management({ user, onLogout }) {
     timer.current = setTimeout(() => setToast(null), 5000);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 850px)");
+    const change = () => {
+      setMobile(query.matches);
+      setSidebar(false);
+    };
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem("vanniyan.sidebar.collapsed", collapsed ? "1" : "0");
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, [collapsed]);
+  const closeSidebar = useCallback(() => {
+    setSidebar(false);
+    requestAnimationFrame(() => toggleRef.current?.focus());
+  }, []);
+  useEffect(() => {
+    if (!mobile || !sidebar) return;
+    drawerCloseRef.current?.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobile, sidebar, closeSidebar]);
+  function toggleSidebar() {
+    if (mobile) setSidebar((s) => !s);
+    else setCollapsed((s) => !s);
+  }
+  async function sharePdf(bill) {
+    if (sharePending.current) return;
+    sharePending.current = true;
+    setSharing(true);
+    try {
+      const file = createInvoicePdf(state, bill, brandLogo.current);
+      const result = await shareOrDownloadPdf(file, navigator, download);
+      if (result === "downloaded")
+        notify(
+          "Invoice PDF downloaded. Attach it in WhatsApp, email or another app.",
+        );
+    } catch (e) {
+      notify(
+        "Unable to create invoice PDF. " +
+          (e.message || "Please try Print / Save PDF."),
+        true,
+      );
+    } finally {
+      sharePending.current = false;
+      setSharing(false);
+    }
+  }
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError("");
@@ -2553,9 +2639,11 @@ function Management({ user, onLogout }) {
       setPage(p);
       location.hash = p;
       setSidebar(false);
+      if (mobile && sidebar)
+        requestAnimationFrame(() => toggleRef.current?.focus());
       window.scrollTo(0, 0);
     },
-    [admin],
+    [admin, mobile, sidebar],
   );
   useEffect(() => {
     const handle = () => {
@@ -2636,6 +2724,8 @@ function Management({ user, onLogout }) {
     save: submit,
     busy,
     version: adminVersion,
+    sharePdf,
+    sharing,
   };
   const views = {
     dashboard: Dashboard,
@@ -2695,7 +2785,7 @@ function Management({ user, onLogout }) {
         body = (
           <>
             <Invoice state={state} bill={b} />
-            <div className="form-actions">
+            <div className="form-actions invoice-actions">
               {balance(state, b) > 0 && (
                 <Button
                   icon={Plus}
@@ -2705,13 +2795,20 @@ function Management({ user, onLogout }) {
                 </Button>
               )}
               <Button
-                kind="primary"
                 icon={Printer}
                 onClick={() =>
                   printDocument(<Invoice state={state} bill={b} />)
                 }
               >
                 Print / Save PDF
+              </Button>
+              <Button
+                kind="primary"
+                icon={Share2}
+                disabled={sharing}
+                onClick={() => sharePdf(b)}
+              >
+                {sharing ? "Preparing…" : "Share PDF"}
               </Button>
             </div>
           </>
@@ -2781,14 +2878,38 @@ function Management({ user, onLogout }) {
   const initials = user.name.slice(0, 1).toUpperCase();
   return (
     <>
-      <div className="shell">
-        <aside className={"sidebar " + (sidebar ? "open" : "")}>
+      <div className={"shell" + (collapsed ? " sidebar-collapsed" : "")}>
+        {mobile && sidebar && (
+          <button
+            type="button"
+            className="sidebar-scrim"
+            aria-label="Close navigation"
+            tabIndex={-1}
+            onClick={closeSidebar}
+          />
+        )}
+        <aside
+          id="main-sidebar"
+          className={"sidebar " + (sidebar ? "open" : "")}
+          inert={mobile && !sidebar ? true : undefined}
+        >
           <div className="brand">
-            <img src="/logo.png" alt="Vanniyan emblem" />
+            <img ref={brandLogo} src="/logo.png" alt="Vanniyan emblem" />
             <div>
               <strong>VANNIYAN</strong>
               <span>BUNGALOW</span>
             </div>
+            {mobile && (
+              <button
+                ref={drawerCloseRef}
+                className="drawer-close"
+                type="button"
+                aria-label="Close navigation"
+                onClick={closeSidebar}
+              >
+                <X size={19} />
+              </button>
+            )}
           </div>
           <div className="workspace-label">MANAGEMENT</div>
           <nav aria-label="Main navigation">
@@ -2798,6 +2919,8 @@ function Management({ user, onLogout }) {
                   key={key}
                   className={"nav-button " + (page === key ? "active" : "")}
                   aria-current={page === key ? "page" : undefined}
+                  aria-label={label}
+                  title={label}
                   onClick={() => go(key)}
                 >
                   <Icon />
@@ -2831,14 +2954,39 @@ function Management({ user, onLogout }) {
             </div>
           </div>
         </aside>
-        <main className="main">
+        <main className="main" inert={mobile && sidebar ? true : undefined}>
           <header className="topbar">
             <button
-              className="icon-btn mobile-toggle"
-              aria-label="Toggle navigation"
-              onClick={() => setSidebar((s) => !s)}
+              ref={toggleRef}
+              className="icon-btn sidebar-toggle"
+              type="button"
+              aria-controls="main-sidebar"
+              aria-expanded={mobile ? sidebar : !collapsed}
+              aria-label={
+                mobile
+                  ? sidebar
+                    ? "Close navigation"
+                    : "Open navigation"
+                  : collapsed
+                    ? "Expand sidebar"
+                    : "Collapse sidebar"
+              }
+              title={
+                mobile
+                  ? "Toggle navigation"
+                  : collapsed
+                    ? "Expand sidebar"
+                    : "Collapse sidebar"
+              }
+              onClick={toggleSidebar}
             >
-              <Menu />
+              {mobile ? (
+                <Menu />
+              ) : collapsed ? (
+                <PanelLeftOpen />
+              ) : (
+                <PanelLeftClose />
+              )}
             </button>
             <div className="breadcrumb">
               Management <span>/</span>{" "}
